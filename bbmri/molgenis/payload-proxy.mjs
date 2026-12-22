@@ -4,6 +4,7 @@
 //
 //   node payload-proxy.mjs <port> <beam proxy url>
 import http from 'node:http';
+import { pipeline } from 'node:stream';
 
 const [port, beamProxy] = process.argv.slice(2);
 if (!beamProxy) {
@@ -26,7 +27,7 @@ http.createServer((request, response) => {
     const fetchesTasks = request.method === 'GET' && request.url.startsWith('/v1/tasks?') && [200, 206].includes(answer.statusCode);
     if (!fetchesTasks) {
       response.writeHead(answer.statusCode, answer.headers);
-      answer.pipe(response);
+      pipeline(answer, response, () => {});
       return;
     }
     try {

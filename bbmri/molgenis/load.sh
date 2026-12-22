@@ -31,13 +31,13 @@ if printf '%s' "$schemas" | jq -e 'any(._schemas[]; .id == "molgenis")' > /dev/n
     echo "Test data already loaded"
     exit 0
   fi
-  graphql "" 'mutation { deleteSchema(id: "molgenis") { status message } }'
+  graphql "" 'mutation { deleteSchema(id: "molgenis") { status message } }' > /dev/null
 fi
 
 created=$(graphql "" 'mutation { createSchema(name: "molgenis", template: "PATIENT_REGISTRY_BETA", includeDemoData: true) { status message taskId } }')
 task=$(printf '%s' "$created" | jq -r .createSchema.taskId)
 while :; do
-  status=$(curl -sfS -b "$session" "$emx2/api/tasks/$task" | jq -r .status)
+  status=$(curl -sfS --retry 3 -b "$session" "$emx2/api/tasks/$task" | jq -r .status)
   case $status in
     COMPLETED) break ;;
     WAITING | RUNNING) sleep 2 ;;
@@ -49,6 +49,6 @@ while :; do
 done
 
 # Counting by diagnosis reads the terms in this schema as the caller
-graphql /CatalogueOntologies 'mutation { change(members: [{ email: "anonymous", role: "Viewer" }]) { status message } }'
-graphql /molgenis 'mutation { change(members: [{ email: "anonymous", role: "Count" }]) { status message } }'
+graphql /CatalogueOntologies 'mutation { change(members: [{ email: "anonymous", role: "Viewer" }]) { status message } }' > /dev/null
+graphql /molgenis 'mutation { change(members: [{ email: "anonymous", role: "Count" }]) { status message } }' > /dev/null
 echo "Test data loaded"

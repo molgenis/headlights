@@ -24,10 +24,10 @@ check() {
   answer=$(curl -sS -N -m 60 "$spot/beam/$id" | sed -n 's/^data: //p' |
     jq -c 'select(.from == "focus.molgenis.broker" and .status != "claimed")')
   if printf '%s' "$answer" | jq -e --argjson expected "$3" \
-    '.status == "succeeded" and (.body | @base64d | fromjson | contains($expected))' > /dev/null; then
+    '.status == "succeeded" and (.body | @base64d | fromjson | contains($expected))' > /dev/null 2>&1; then
     echo "  ok    $1"
   else
-    got=$(printf '%s' "$answer" | jq -c '.body | @base64d | (fromjson? | {totals, stratifiers}) // .' || true)
+    got=$(printf '%s' "$answer" | jq -c '{status, body: ((.body | @base64d | fromjson | {totals, stratifiers})? // .body)}')
     echo "  FAIL  $1: expected $3, got ${got:-no answer}"
     failed=1
   fi

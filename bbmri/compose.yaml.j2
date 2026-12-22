@@ -4,8 +4,8 @@
     - biobank-a and biobank-b: small biobanks from negotiator/model.json
     - molgenis: MOLGENIS EMX2 instead of a Blaze, with the demo data of its beta
       patient registry. It also answers queries by genomic variant. Its focus
-      reaches Beam through payload-proxy-molgenis, until focus reads the AST for
-      EMX2 from `payload`.
+      reaches Beam through payload-proxy-molgenis, which copies the AST from
+      `payload` to `query`, until focus reads `payload` for EMX2.
 
     By hand: select Biobank A or B, click "Negotiate with biobanks", and log in
     as Researcher with password researcher.
@@ -158,6 +158,7 @@ services:
     # Its only platform
     platform: linux/amd64
     {{ service.head("emx2-molgenis") }}
+    restart: on-failure
     depends_on:
       emx2-molgenis-db:
         condition: service_healthy
