@@ -11,7 +11,7 @@ Each project is one Docker Compose template, `<project>/compose.yaml.j2`. The
 |---|---|---|
 | `dktk` | lens3, lens2 (DKTK explorer) | `site-a` and `site-b`, each with test patients from obds2fhir's test data generator, from its own seed |
 | `dhki` | lens3 | none: its backend is not part of the stack yet |
-| `bbmri` | lens2 (Sample Locator) with prism, handing over to the Negotiator | `bbmri` and `miabis` with fixed BBMRI.de and MIABIS-on-FHIR test patients, `generated` with bbmri-fhir-gen data, and `biobank-a` and `biobank-b` for the Negotiator handoff |
+| `bbmri` | lens2 (Sample Locator) with prism, handing over to the Negotiator | `bbmri` and `miabis` with fixed BBMRI.de and MIABIS-on-FHIR test patients, `generated` with bbmri-fhir-gen data, `biobank-a` and `biobank-b` for the Negotiator handoff, and `molgenis` with MOLGENIS EMX2 instead of Blaze |
 | `eucaim` | lens2 (EUCAIM explorer) | `chaimeleon` and `procanceri`, each answering with canned OMOP responses |
 | `siorgp` | the organoid dashboard (public and internal) | one, with Blaze and its SQL tables (fhir2sql) |
 | `mnpoc` | lens3 | none: it queries YAASB, which is not part of the stack yet |

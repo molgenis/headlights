@@ -1,13 +1,22 @@
-{#- BBMRI: the lens2 Sample Locator with spot and prism, querying five sites:
+{#- BBMRI: the lens2 Sample Locator with spot and prism, querying six sites:
     - bbmri and miabis: fixed BBMRI.de and MIABIS-on-FHIR test patients
     - generated: data from bbmri-fhir-gen
     - biobank-a and biobank-b: small biobanks from negotiator/model.json
+    - molgenis: MOLGENIS EMX2 instead of a Blaze, with the demo data of its beta
+      patient registry. It also answers queries by genomic variant. Its focus
+      reaches Beam through payload-proxy-molgenis, which copies the AST from
+      `payload` to `query`, until focus reads `payload` for EMX2.
 
     By hand: select Biobank A or B, click "Negotiate with biobanks", and log in
     as Researcher with password researcher.
 
     After editing model.json or model.mjs, reset with `down -v`, or the
-    Negotiator fails with "Migration checksum mismatch". -#}
+    Negotiator fails with "Migration checksum mismatch".
+
+    EMX2 is pinned, since its demo data sets the numbers in
+    molgenis/counts-test.sh. Reset with `down -v` after changing the version. A
+    stack started before the molgenis site existed needs a `down` first, or the
+    site gets no Beam key. -#}
 {% import "../lib/net.j2" as net %}
 {% import "../lib/service.j2" as service %}
 {% import "../lib/image.j2" as image %}
@@ -15,6 +24,7 @@
 {% import "../lib/blaze.j2" as blaze %}
 {% import "../lib/tests.j2" as tests %}
 {% set sites = ["bbmri", "miabis", "generated", "biobank-a", "biobank-b"] %}
+{% set emx2_password = "insecure-emx2-password" %}
 services:
   lens2:
     image: {{ image.ref("samply/bbmri-sample-locator", images.lens2) }}
@@ -52,7 +62,7 @@ services:
       PRISM_URL: {{ net.url("prism") }}
       TRANSFORM: LENS
       PROJECT: bbmri
-      SITES: {{ sites | join(",") | tojson }}
+      SITES: {{ (sites + ["molgenis"]) | join(",") | tojson }}
 
   prism:
     image: {{ image.ref("samply/prism", images.prism) }}
@@ -108,7 +118,67 @@ services:
 {{ blaze.loader("blaze-" ~ site, source="testdata-" ~ site) }}
 {%- endfor %}
 
-{{ beam.network({"central": ["spot", "prism"], "bbmri": ["focus"], "miabis": ["focus"], "generated": ["focus"], "biobank-a": ["focus"], "biobank-b": ["focus"]}) }}
+  focus-molgenis:
+    image: {{ image.ref("samply/focus", images.focus) }}
+    {{ service.head("focus-molgenis") }}
+    # Until its proxy is up
+    restart: on-failure
+    environment:
+      BEAM_PROXY_URL: {{ net.url("payload-proxy-molgenis") }}
+      BEAM_APP_ID_LONG: focus.molgenis.broker
+      API_KEY: {{ beam_secret | tojson }}
+      ENDPOINT_TYPE: omop
+      ENDPOINT_URL: {{ net.url("emx2-molgenis", "/molgenis/api/lens") }}
+      OBFUSCATE: "no"
+
+  payload-proxy-molgenis:
+    image: node:alpine
+    {{ service.head("payload-proxy-molgenis") }}
+    volumes:
+      - ./molgenis:/source:ro
+    command: [node, /source/payload-proxy.mjs, {{ services["payload-proxy-molgenis"].port | string | tojson }}, {{ net.url("proxy-molgenis") }}]
+
+  emx2-molgenis-db:
+    image: {{ image.ref("postgres", images.emx2_postgres) }}
+    {{ service.head("emx2-molgenis-db") }}
+    environment:
+      POSTGRES_USER: molgenis
+      POSTGRES_PASSWORD: molgenis
+      POSTGRES_DB: molgenis
+    volumes:
+      - emx2-molgenis-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U molgenis -d molgenis]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  emx2-molgenis:
+    image: {{ image.ref("molgenis/molgenis-emx2", images.emx2) }}
+    # Its only platform
+    platform: linux/amd64
+    {{ service.head("emx2-molgenis") }}
+    restart: on-failure
+    depends_on:
+      emx2-molgenis-db:
+        condition: service_healthy
+    environment:
+      MOLGENIS_HTTP_PORT: {{ services["emx2-molgenis"].port | string | tojson }}
+      MOLGENIS_POSTGRES_URI: jdbc:postgresql://emx2-molgenis-db/molgenis
+      MOLGENIS_POSTGRES_USER: molgenis
+      MOLGENIS_POSTGRES_PASS: molgenis
+      MOLGENIS_ADMIN_PW: {{ emx2_password | tojson }}
+      MOLGENIS_EXCLUDE_PETSTORE_DEMO: "true"
+      JAVA_TOOL_OPTIONS: -Xmx1g
+
+  load-emx2-molgenis:
+    image: alpine:latest
+    {{ service.head("load-emx2-molgenis") }}
+    volumes:
+      - ./molgenis:/source:ro
+    entrypoint: ["sh", "-c", "apk add -q --no-cache curl jq && sh /source/load.sh \"$$0\" \"$$1\"", {{ net.url("emx2-molgenis") }}, {{ emx2_password | tojson }}]
+
+{{ beam.network({"central": ["spot", "prism"], "bbmri": ["focus"], "miabis": ["focus"], "generated": ["focus"], "biobank-a": ["focus"], "biobank-b": ["focus"], "molgenis": ["focus"]}) }}
 
 {{ tests.spot_query("spot") }}
 
@@ -120,6 +190,15 @@ services:
       - ../lib/tests:/tests:ro
       - ./counts-test.sh:/counts-test.sh:ro
     entrypoint: ["sh", "-c", "apk add -q --no-cache bash curl jq && /tests/retry.sh 600 bash /counts-test.sh \"$$0\"", {{ net.url("spot") }}]
+
+  # Exact counts from the molgenis site
+  test-molgenis-counts:
+    image: alpine:latest
+    {{ service.head("test-molgenis-counts", test=true) }}
+    volumes:
+      - ../lib/tests:/tests:ro
+      - ./molgenis:/source:ro
+    entrypoint: ["sh", "-c", "apk add -q --no-cache curl jq && /tests/retry.sh 600 sh /source/counts-test.sh \"$$0\"", {{ net.url("spot") }}]
 
   # The Negotiator services address each other by service name, so none of them
   # publishes a port except the two the browser uses, whose URLs are baked into
@@ -311,5 +390,6 @@ volumes:
   testdata-generated:
   testdata-biobank-a:
   testdata-biobank-b:
+  emx2-molgenis-db:
   negotiator-setup:
   negotiator-db:
