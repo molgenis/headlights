@@ -3,6 +3,9 @@ images:
   prism: main
   negotiator: master
   postgres: 16-alpine
+  # Pinned: its demo data sets the numbers in molgenis/counts-test.sh
+  emx2: molgenis/molgenis-emx2-snapshot:13.259.0-SNAPSHOT-bb5ff7de4
+  emx2_postgres: 15-alpine
 
 services:
   prism:
@@ -17,6 +20,10 @@ services:
     port: 28085
   proxy-biobank-b:
     port: 28086
+  proxy-molgenis:
+    port: 28087
+  payload-proxy-molgenis:
+    port: 28088
   blaze-bbmri:
     port: 28090
   blaze-miabis:
@@ -27,6 +34,8 @@ services:
     port: 28093
   blaze-biobank-b:
     port: 28094
+  emx2-molgenis:
+    port: 28095
   # The two Negotiator services the browser uses. Fixed: 8090 is baked into the
   # gateway's nginx.conf and the OIDC redirect URIs, 4011 into the tokens'
   # issuer and the OIDC proxy.
